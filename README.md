@@ -55,13 +55,13 @@ python3 -m sre propose 2 inspect_sink_commits alice
 python3 -m sre review 1 bob
 ```
 
-The label-based reviewer check demonstrates the process only. It does not authenticate users. Rules choose a check offline. To allow a locally installed Ollama model to select among approved diagnostic checks, start the local service and substitute its installed model tag below.
+The label-based reviewer check demonstrates the process only. The CLI trusts the supplied author and reviewer labels; it does not authenticate users or enforce service roles. Do not expose these operations as a service without identity-backed authorization. Rules choose a check offline. To allow a locally installed Ollama model to select among approved diagnostic checks, start the local service and substitute its installed model tag below.
 
 ```sh
 python3 -m sre --db model-demo.db --model YOUR_MODEL_TAG demo
 ```
 
-Use a new database because each investigation is cached. The adapter sends derived metrics, event IDs and permitted choices to loopback only. It validates the returned choice and citation, falling back on invalid responses or connection failures. No model output can execute actions. A live model was not used for validation. The tests use injected model responses and simulated failures.
+Use a new database because each investigation is cached. The adapter sends derived metrics, event IDs and permitted choices to loopback only. It rejects responses larger than 16 KiB, validates the returned choice and citation, and logs expected provider failures before falling back to rules. No model output can execute actions. A live model was not used for validation. The tests use injected model responses and simulated failures.
 
 ## Code map and operations
 

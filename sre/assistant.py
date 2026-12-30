@@ -1,10 +1,14 @@
 """Evidence-bound advisory enrichment. No execution tools."""
 
 import json
+import logging
 import urllib.request
 
 from .db import write
 from .monitor import token
+
+logger = logging.getLogger(__name__)
+MAX_MODEL_RESPONSE_BYTES = 16 * 1024
 
 STEPS = {
     "forecast_miss": ["check_export_rate", "check_transfer_queue"],
@@ -76,7 +80,18 @@ def local_model(context, model):
 
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
     with opener.open(req, timeout=5) as response:
-        return json.loads(json.loads(response.read(16384))["response"])
+        body = response.read(MAX_MODEL_RESPONSE_BYTES + 1)
+    return _decode_model_response(body)
+
+
+def _decode_model_response(body):
+    """Decode the bounded Ollama envelope and its JSON-formatted model response."""
+    if len(body) > MAX_MODEL_RESPONSE_BYTES:
+        raise ValueError("Model response is too large")
+    envelope = json.loads(body)
+    if not isinstance(envelope, dict) or not isinstance(envelope.get("response"), str):
+        raise TypeError("Invalid model response envelope")
+    return json.loads(envelope["response"])
 
 
 def investigate(db, model=None, provider=local_model):
@@ -107,12 +122,20 @@ def investigate(db, model=None, provider=local_model):
                 if (
                     not isinstance(choice, dict)
                     or set(choice) != {"step", "evidence"}
+                    or not isinstance(choice["step"], str)
+                    or not isinstance(choice["evidence"], str)
                     or choice["step"] not in options
                     or choice["evidence"] not in evidence
                 ):
                     raise ValueError("Invalid suggestion")
                 step, cited, source = choice["step"], choice["evidence"], "local_model"
-            except (OSError, ValueError, KeyError, TypeError):
+            except (OSError, ValueError, KeyError, TypeError) as exc:
+                logger.warning(
+                    "Model suggestion failed; using rules-only result "
+                    "(event=%s, error_type=%s)",
+                    row["event"],
+                    type(exc).__name__,
+                )
                 source = "fallback"
         result = {
             "source": source,

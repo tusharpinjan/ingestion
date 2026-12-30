@@ -6,7 +6,13 @@ from contextlib import closing
 from pathlib import Path
 
 from sre.__main__ import DATA, replay
-from sre.assistant import investigate, propose, review
+from sre.assistant import (
+    MAX_MODEL_RESPONSE_BYTES,
+    _decode_model_response,
+    investigate,
+    propose,
+    review,
+)
 from sre.db import connect
 from sre.monitor import record, schedule, tick
 from sre.pipeline import batch, stream
@@ -189,6 +195,16 @@ class POC(unittest.TestCase):
             "fallback",
         )
         self.assertEqual(self.one("SELECT count(*) FROM outbox"), 3)
+
+    def test_model_response_validation(self):
+        self.assertEqual(
+            _decode_model_response(b'{"response":"{\\"step\\":\\"check\\"}"}'),
+            {"step": "check"},
+        )
+        with self.assertRaises(ValueError):
+            _decode_model_response(b"x" * (MAX_MODEL_RESPONSE_BYTES + 1))
+        with self.assertRaises(TypeError):
+            _decode_model_response(b'{"response":[]}')
 
     def test_model_failure(self):
         replay(self.db)
