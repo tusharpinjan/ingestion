@@ -1,0 +1,31 @@
+test_bad_control_and_repair (tests.test_poc.POC.test_bad_control_and_repair) ... ok
+test_batch_replay (tests.test_poc.POC.test_batch_replay) ... ok
+test_broken_recovery (tests.test_poc.POC.test_broken_recovery) ... ok
+test_changed_offset (tests.test_poc.POC.test_changed_offset) ... ok
+test_concurrent_event (tests.test_poc.POC.test_concurrent_event) ... ok
+test_duplicate_conflict (tests.test_poc.POC.test_duplicate_conflict) ... ok
+test_duplicate_invoice (tests.test_poc.POC.test_duplicate_invoice) ... ok
+test_exact_deadline (tests.test_poc.POC.test_exact_deadline) ... ok
+test_fake_citation (tests.test_poc.POC.test_fake_citation) ... ok
+test_idempotency_and_restart (tests.test_poc.POC.test_idempotency_and_restart) ... ok
+test_immutable_run (tests.test_poc.POC.test_immutable_run) ... ok
+test_knowledge (tests.test_poc.POC.test_knowledge) ... ok
+test_late_publication (tests.test_poc.POC.test_late_publication) ... ok
+test_late_sample (tests.test_poc.POC.test_late_sample) ... ok
+test_model_failure (tests.test_poc.POC.test_model_failure) ... ok
+test_model_success_and_report (tests.test_poc.POC.test_model_success_and_report) ... ok
+test_original_cases (tests.test_poc.POC.test_original_cases) ... ok
+test_reset (tests.test_poc.POC.test_reset) ... ok
+test_reviewed_memory_reuse (tests.test_poc.POC.test_reviewed_memory_reuse) ... ok
+test_sor_to_pipeline (tests.test_poc.POC.test_sor_to_pipeline) ... ok
+test_stale_sink (tests.test_poc.POC.test_stale_sink) ... ok
+test_stall (tests.test_poc.POC.test_stall) ... ok
+test_stream_resume (tests.test_poc.POC.test_stream_resume) ... ok
+test_timer_silence (tests.test_poc.POC.test_timer_silence) ... ok
+
+----------------------------------------------------------------------
+Ran 24 tests in 0.080s
+
+OK
+All checks passed!
+9 files already formatted

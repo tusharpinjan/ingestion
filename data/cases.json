@@ -1,0 +1,51 @@
+[
+  {
+    "id": "B01",
+    "at": "05:30",
+    "prior_at": "05:20",
+    "prior_count": 300,
+    "count": 400,
+    "total": 1000,
+    "transfer_min": 15,
+    "processing_min": 40,
+    "deadline": "07:00",
+    "expected": {
+      "arrival": "06:45",
+      "publication": "07:25",
+      "slack_min": -25,
+      "severity": "warning"
+    }
+  },
+  {
+    "id": "S01",
+    "lag": [
+      4500,
+      5100,
+      5600,
+      6000
+    ],
+    "producer_per_s": 120,
+    "consumer_per_s": 100,
+    "freshness_s": 240,
+    "expected": {
+      "severity": "warning",
+      "catch_up_s": null
+    }
+  },
+  {
+    "id": "S02",
+    "lag": [
+      6000,
+      2400,
+      2000,
+      1800
+    ],
+    "producer_per_s": 80,
+    "consumer_per_s": 100,
+    "freshness_s": 200,
+    "expected": {
+      "last_catch_up_s": 90,
+      "state": "resolved"
+    }
+  }
+]

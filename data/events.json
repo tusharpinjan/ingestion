@@ -1,0 +1,50 @@
+[
+  {
+    "schema_version": 1,
+    "tenant": "demo",
+    "environment": "test",
+    "source": "billing-export",
+    "event_id": "g-42",
+    "event_time": "2026-06-12T05:30:00Z",
+    "pipeline": "daily-invoices",
+    "mode": "batch",
+    "sor": "billing",
+    "kind": "generation_progress",
+    "correlation": {
+      "run_id": "r42",
+      "business_date": "2026-06-12",
+      "file_id": "part-01",
+      "attempt": 1
+    },
+    "payload": {
+      "completed": 400,
+      "expected": 1000,
+      "unit": "records"
+    }
+  },
+  {
+    "schema_version": 1,
+    "tenant": "demo",
+    "environment": "test",
+    "source": "broker-metrics",
+    "event_id": "m-31",
+    "event_time": "2026-06-12T05:30:00Z",
+    "pipeline": "invoice-events",
+    "mode": "stream",
+    "sor": "billing",
+    "kind": "partition_sample",
+    "correlation": {
+      "topic": "invoices",
+      "group": "warehouse",
+      "partition": 3,
+      "epoch": 7
+    },
+    "payload": {
+      "end_offset": 15000,
+      "committed_offset": 9000,
+      "produced_per_s": 120,
+      "consumed_per_s": 100,
+      "sink_watermark": "2026-06-12T05:26:00Z"
+    }
+  }
+]

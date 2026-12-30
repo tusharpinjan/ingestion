@@ -1,0 +1,2 @@
+{"event":"job-1","scope":"batch:export1","at":1781241600,"kind":"progress","completed":300,"total":1000,"deadline":1781247600,"transfer_s":900,"processing_s":2400}
+{"event":"job-2","scope":"batch:export1","at":1781242200,"kind":"progress","completed":400,"total":1000,"deadline":1781247600,"transfer_s":900,"processing_s":2400}
