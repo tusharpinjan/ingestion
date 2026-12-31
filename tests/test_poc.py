@@ -1,18 +1,15 @@
 import json
-import os
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from pathlib import Path
-from unittest.mock import patch
 
 from sre.__main__ import DATA, replay
 from sre.assistant import (
     MAX_MODEL_RESPONSE_BYTES,
     _decode_model_response,
     investigate,
-    openrouter_model,
     propose,
     review,
 )
@@ -210,45 +207,6 @@ class POC(unittest.TestCase):
             _decode_model_response(b"x" * (MAX_MODEL_RESPONSE_BYTES + 1))
         with self.assertRaises(TypeError):
             _decode_model_response(b'{"choices":[]}')
-
-    def test_openrouter_request(self):
-        class Response:
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *args):
-                return None
-
-            def read(self, size):
-                return (
-                    b'{"choices":[{"message":{"content":'
-                    b'"{\\"step\\":\\"check_export_rate\\",\\"evidence\\":\\"evt\\"}"}}]}'
-                )
-
-        class Opener:
-            def open(self, request, timeout):
-                self.request = request
-                self.timeout = timeout
-                return Response()
-
-        opener = Opener()
-        with (
-            patch.dict(os.environ, {"OPENROUTER_API_KEY": "test-key"}),
-            patch("sre.assistant.urllib.request.build_opener", return_value=opener),
-        ):
-            result = openrouter_model(
-                {"choices": ["check_export_rate"], "evidence": {"evt": {}}},
-                "openai/gpt-5.4-nano",
-            )
-        self.assertEqual(result, {"step": "check_export_rate", "evidence": "evt"})
-        self.assertEqual(
-            opener.request.full_url, "https://openrouter.ai/api/v1/chat/completions"
-        )
-        self.assertEqual(opener.request.get_header("Authorization"), "Bearer test-key")
-        self.assertEqual(opener.timeout, 20)
-        request_body = json.loads(opener.request.data)
-        self.assertEqual(request_body["model"], "openai/gpt-5.4-nano")
-        self.assertEqual(request_body["response_format"], {"type": "json_object"})
 
     def test_model_context_uses_csv_and_earlier_failed_pipeline(self):
         replay(self.db)

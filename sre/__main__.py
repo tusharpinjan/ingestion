@@ -6,7 +6,7 @@ from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 
-from .assistant import investigate, propose, review
+from .assistant import investigate, openrouter_model, propose, review
 from .db import connect
 from .email_alert import send_pending
 from .monitor import record, schedule, tick
@@ -93,7 +93,14 @@ def main():
     parser.add_argument("--db", default="monitor.db")
     parser.add_argument("--model", help="Optional OpenRouter model ID")
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ["demo", "status", "tick", "investigate", "watch"]:
+    for name in [
+        "demo",
+        "status",
+        "tick",
+        "investigate",
+        "watch",
+        "test-openrouter",
+    ]:
         sub.add_parser(name)
     p = sub.add_parser("batch")
     p.add_argument("run")
@@ -115,6 +122,16 @@ def main():
     model = args.model or os.environ.get("OPENROUTER_MODEL")
     if model is None and os.environ.get("OPENROUTER_API_KEY"):
         model = "openai/gpt-5.4-nano"
+    if args.command == "test-openrouter":
+        model = model or "openai/gpt-5.4-nano"
+        response = openrouter_model(
+            {"choices": ["check_export_rate"], "evidence": {"connection-test": {}}},
+            model,
+        )
+        print("OpenRouter API response:")
+        print(json.dumps(response, indent=2, sort_keys=True))
+        print(f"OpenRouter connection successful (model: {model})")
+        return
     with closing(connect(args.db)) as db:
         cmd = args.command
         if cmd == "demo":

@@ -35,7 +35,7 @@ python3 -m sre --db lab.db status
 
 The first command reads normalized SOR generation logs and raises a forecast warning. The second links the run through batch:export1, checks the published sample file against its manifest and resolves the warning. Synthetic upstream counts describe export work units. The three invoice rows use their own authoritative count. The lab uses wall time for actual publication. Use the replay for the exact historical timing assertions.
 
-Open warning and critical incidents are emailed automatically after a CLI operation when Gmail is configured. Set `GMAIL_ADDRESS` to the Gmail sender, `GMAIL_APP_PASSWORD` to its Google App Password, and `ALERT_TO` to the recipient before running an operation that can raise a warning. Use a Google App Password rather than your account password. To retry pending alerts after configuration or a delivery failure, run:
+Open warning and critical incidents are emailed automatically after a CLI operation when Gmail is configured. Set `GMAIL_ADDRESS` to the Gmail sender, `GMAIL_APP_PASSWORD` to its Google App Password, and `ALERT_TO` to the recipient before running an operation that can raise a warning. When an investigation is available, the email includes its source, suggested next check, unconfirmed hypothesis and cited event; these are advisory only. Use a Google App Password rather than your account password. To retry pending alerts after configuration or a delivery failure, run:
 
 ```sh
 python3 -m sre.email_alert --db lab.db
@@ -67,10 +67,27 @@ The label-based reviewer check demonstrates the process only. The CLI trusts the
 
 ```sh
 export OPENROUTER_API_KEY=YOUR_OPENROUTER_API_KEY
+python3 -m sre test-openrouter
 python3 -m sre --db model-demo.db demo
 ```
 
-Use a new database because each investigation is cached. `data/knowledge.csv` supplies reason-matched diagnostic checks and hypotheses. The assistant also retrieves up to five earlier open incidents with the same finding from the SQLite history and includes their event IDs and bounded signal details. When OpenRouter is enabled, the current evidence, matched CSV entries, and retrieved episodes are sent to the configured model. Do not enable this for sensitive operational data unless its disclosure to OpenRouter is approved. Responses are limited to 16 KiB, and the selected check and cited event are validated before storage. Provider failures are logged before falling back to rules; model output cannot execute actions. A live API request was not used for validation; tests use injected responses and simulated failures.
+`test-openrouter` makes one live completion request using synthetic context, displays the decoded JSON response, and does not create or modify a database. The request may incur a small provider charge. Set `OPENROUTER_MODEL` or pass `--model MODEL_ID` before the subcommand to test a different model. Set `OPENROUTER_DEBUG_PAYLOAD=1` to print separate sections for model instructions, diagnostic choices, knowledge, SQLite episodic memory, pipeline/test evidence, response settings, and the exact JSON request body to stderr; the E2E regression enables this automatically. The payload can include operational evidence, so only enable it when that output is appropriate to display. The automated connection test uses an injected response and does not contact OpenRouter.
+
+To run the opt-in integration test through the CLI and make a live request:
+
+```sh
+export OPENROUTER_INTEGRATION=1
+python3 -m unittest -v tests.test_openrouter.OpenRouterIntegrationTests
+```
+
+The end-to-end regression in `tests/test_openrouter_e2e.py` creates an isolated synthetic generation-stall incident, uses `tests/fixtures/openrouter_e2e_knowledge.csv`, calls the live OpenRouter model, and sends a real email to `ALERT_TO`. It is skipped unless `OPENROUTER_EMAIL_E2E=1`, `OPENROUTER_API_KEY`, `GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD`, and `ALERT_TO` are set. It may incur model charges and sends an email; use a test recipient or SRE test list.
+
+```sh
+export OPENROUTER_EMAIL_E2E=1
+python3 -m unittest -v tests.test_openrouter_e2e
+```
+
+Use a new database because each investigation is cached. `data/knowledge.csv` supplies reason-matched diagnostic checks and hypotheses. The assistant also retrieves up to five earlier open incidents with the same finding from the SQLite history and includes their event IDs and bounded signal details. When OpenRouter is enabled, the current evidence, matched CSV entries, and retrieved episodes are sent to the configured model. Do not enable this for sensitive operational data unless its disclosure to OpenRouter is approved. Responses are limited to 16 KiB, and the selected check and cited event are validated before storage. Provider failures are logged before falling back to rules; model output cannot execute actions.
 
 ## Code map and operations
 
@@ -83,7 +100,7 @@ Use a new database because each investigation is cached. `data/knowledge.csv` su
 | sre/assistant.py | Scoped evidence, reviewed memory and optional OpenRouter model |
 | sre/report.py | Escaped local HTML snapshot |
 | sre/__main__.py | CLI and replay |
-| tests/test_poc.py | Automated regression and failure cases |
+| tests/test_poc.py, tests/test_openrouter.py | Automated regression and OpenRouter connection tests |
 
 Inspect with a SQLite browser or Python's sqlite3. Start with SELECT * FROM history ORDER BY rowid and SELECT * FROM outbox. Back up with SQLite's backup API or stop all writers and close connections before copying. Restore into a different path, check PRAGMA integrity_check and run status. The database and HTML contain local operational information. Restrict access. Data persists until you remove the local demo files.
 

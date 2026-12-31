@@ -41,6 +41,34 @@ class EmailAlertTests(unittest.TestCase):
             "warning",
         )
 
+    def test_email_includes_investigation_advice(self):
+        self.db.execute(
+            "INSERT INTO investigations VALUES(?,?)",
+            (
+                "warning",
+                json.dumps(
+                    {
+                        "source": "openrouter",
+                        "next_check": "check_source_health",
+                        "unconfirmed_hypothesis": "synthetic_source_delay",
+                        "evidence": "warning",
+                        "knowledge_id": None,
+                    }
+                ),
+            ),
+        )
+        with patch("sre.email_alert.smtplib.SMTP_SSL") as smtp_factory:
+            smtp_factory.return_value.__enter__.return_value.send_message.return_value = {}
+            self.assertEqual(send_pending(self.db, self.environ), 1)
+
+        content = smtp_factory.return_value.__enter__.return_value.send_message.call_args.args[
+            0
+        ].get_content()
+        self.assertIn("Source: openrouter", content)
+        self.assertIn("Suggested next check: check_source_health", content)
+        self.assertIn("Unconfirmed hypothesis: synthetic_source_delay", content)
+        self.assertIn("not an automated action", content)
+
     def test_missing_configuration_is_reported(self):
         with self.assertRaisesRegex(RuntimeError, "ALERT_TO"):
             send_pending(self.db, {})

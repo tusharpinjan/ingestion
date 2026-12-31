@@ -17,8 +17,9 @@ def send_pending(db, environ=None):
     environ = os.environ if environ is None else environ
     pending = db.execute(
         """
-        SELECT o.event,o.message FROM outbox o
+        SELECT o.event,o.message,i.result AS investigation FROM outbox o
         LEFT JOIN email_deliveries d ON d.event=o.event
+        LEFT JOIN investigations i ON i.event=o.event
         WHERE d.event IS NULL
           AND json_extract(o.message, '$.state')='open'
           AND json_extract(o.message, '$.severity') IN ('warning','critical')
@@ -62,19 +63,29 @@ def send_pending(db, environ=None):
             message["Subject"] = (
                 f"[Ingestion SRE][{alert['severity'].upper()}] {alert['scope']}"
             )
-            message.set_content(
-                "\n".join(
+            content = [
+                f"Incident: {alert['incident']}",
+                f"Scope: {alert['scope']}",
+                f"State: {alert['state']}",
+                f"Severity: {alert['severity']}",
+                f"Finding: {alert['reason']}",
+                f"Evidence event: {alert['evidence']}",
+                "Metrics: " + json.dumps(alert["metrics"], sort_keys=True),
+            ]
+            if row["investigation"]:
+                investigation = json.loads(row["investigation"])
+                content.extend(
                     [
-                        f"Incident: {alert['incident']}",
-                        f"Scope: {alert['scope']}",
-                        f"State: {alert['state']}",
-                        f"Severity: {alert['severity']}",
-                        f"Finding: {alert['reason']}",
-                        f"Evidence event: {alert['evidence']}",
-                        "Metrics: " + json.dumps(alert["metrics"], sort_keys=True),
+                        "",
+                        "Advisory (not an automated action):",
+                        f"Source: {investigation['source']}",
+                        f"Suggested next check: {investigation['next_check']}",
+                        "Unconfirmed hypothesis: "
+                        + investigation["unconfirmed_hypothesis"],
+                        f"Investigation evidence event: {investigation['evidence']}",
                     ]
                 )
-            )
+            message.set_content("\n".join(content))
             refused = smtp.send_message(message)
             if refused:
                 raise smtplib.SMTPRecipientsRefused(refused)
