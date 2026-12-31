@@ -1,0 +1,3 @@
+reason,step,hypothesis
+generation_stall,check_export_rate,synthetic_export_rate_drop
+generation_stall,check_source_health,synthetic_upstream_source_delay

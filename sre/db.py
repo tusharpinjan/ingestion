@@ -16,6 +16,8 @@ CREATE TABLE IF NOT EXISTS history(
  at INTEGER, state TEXT, severity TEXT, reason TEXT);
 CREATE TABLE IF NOT EXISTS outbox(
  event TEXT PRIMARY KEY REFERENCES history(event), message TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS email_deliveries(
+ event TEXT PRIMARY KEY REFERENCES outbox(event), sent_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS knowledge(
  id INTEGER PRIMARY KEY, incident INTEGER REFERENCES incidents(id), reason TEXT,
  step TEXT, author TEXT, reviewer TEXT, status TEXT DEFAULT 'draft');

@@ -33,7 +33,7 @@ def render(db, target):
     table{border-collapse:collapse;width:100%;background:white;text-align:left;font-size:14px}
     td,th{padding:13px;border-bottom:1px solid #e9eef2}th{background:#183549;color:white}
     p{color:#476272}b{color:#9c5112}</style><body><small>SRE &nbsp; / &nbsp; SHADOW MODE &nbsp; / &nbsp; UTC</small>
-    <h1>Ingestion monitor</h1><p>Local snapshot · No notifications or recovery actions sent</p>"""
+    <h1>Ingestion monitor</h1><p>Local snapshot · No recovery actions sent</p>"""
     page += "<h2>Incidents</h2>" + table(
         ["ID", "Scope", "State", "Peak severity", "Finding"],
         db.execute(

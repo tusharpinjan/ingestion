@@ -35,6 +35,14 @@ python3 -m sre --db lab.db status
 
 The first command reads normalized SOR generation logs and raises a forecast warning. The second links the run through batch:export1, checks the published sample file against its manifest and resolves the warning. Synthetic upstream counts describe export work units. The three invoice rows use their own authoritative count. The lab uses wall time for actual publication. Use the replay for the exact historical timing assertions.
 
+Open warning and critical incidents are emailed automatically after a CLI operation when Gmail is configured. Set `GMAIL_ADDRESS` to the Gmail sender, `GMAIL_APP_PASSWORD` to its Google App Password, and `ALERT_TO` to the recipient before running an operation that can raise a warning. When an investigation is available, the email includes its source, suggested next check, unconfirmed hypothesis and cited event; these are advisory only. Use a Google App Password rather than your account password. To retry pending alerts after configuration or a delivery failure, run:
+
+```sh
+python3 -m sre.email_alert --db lab.db
+```
+
+Email is sent outside the incident transaction. An alert is marked delivered only after Gmail accepts it; if delivery succeeds but the process fails before recording that result, retrying may send a duplicate.
+
 Change count in a copy of the manifest to 4 and use a fresh run ID to exercise rejection. Expect a nonzero exit and a control_failure incident. Run status following an exception to refresh the report. Retry the same run with a correct manifest. Published run IDs are immutable. A changed file needs a new run ID. NDJSON offsets start at zero, increment by one and cannot change content. Append a complete new line with offset 3 and a new invoice ID and rerun stream. An invalid line stops the reader. Fix the input and replay from the start. Previously committed offsets are skipped.
 
 ## Monitor missing files
@@ -55,13 +63,31 @@ python3 -m sre propose 2 inspect_sink_commits alice
 python3 -m sre review 1 bob
 ```
 
-The label-based reviewer check demonstrates the process only. It does not authenticate users. Rules choose a check offline. To allow a locally installed Ollama model to select among approved diagnostic checks, start the local service and substitute its installed model tag below.
+The label-based reviewer check demonstrates the process only. The CLI trusts the supplied author and reviewer labels; it does not authenticate users or enforce service roles. Do not expose these operations as a service without identity-backed authorization. Rules choose a check offline. To enable dynamic diagnostic-check selection through OpenRouter, set `OPENROUTER_API_KEY`; the default model is `openai/gpt-5.4-nano`. Override it with `OPENROUTER_MODEL` or the `--model` option.
 
 ```sh
-python3 -m sre --db model-demo.db --model YOUR_MODEL_TAG demo
+export OPENROUTER_API_KEY=YOUR_OPENROUTER_API_KEY
+python3 -m sre test-openrouter
+python3 -m sre --db model-demo.db demo
 ```
 
-Use a new database because each investigation is cached. The adapter sends derived metrics, event IDs and permitted choices to loopback only. It validates the returned choice and citation, falling back on invalid responses or connection failures. No model output can execute actions. A live model was not used for validation. The tests use injected model responses and simulated failures.
+`test-openrouter` makes one live completion request using synthetic context, displays the decoded JSON response, and does not create or modify a database. The request may incur a small provider charge. Set `OPENROUTER_MODEL` or pass `--model MODEL_ID` before the subcommand to test a different model. Set `OPENROUTER_DEBUG_PAYLOAD=1` to print separate sections for model instructions, diagnostic choices, knowledge, SQLite episodic memory, pipeline/test evidence, response settings, and the exact JSON request body to stderr; the E2E regression enables this automatically. The payload can include operational evidence, so only enable it when that output is appropriate to display. The automated connection test uses an injected response and does not contact OpenRouter.
+
+To run the opt-in integration test through the CLI and make a live request:
+
+```sh
+export OPENROUTER_INTEGRATION=1
+python3 -m unittest -v tests.test_openrouter.OpenRouterIntegrationTests
+```
+
+The end-to-end regression in `tests/test_openrouter_e2e.py` creates an isolated synthetic generation-stall incident, uses `tests/fixtures/openrouter_e2e_knowledge.csv`, calls the live OpenRouter model, and sends a real email to `ALERT_TO`. It is skipped unless `OPENROUTER_EMAIL_E2E=1`, `OPENROUTER_API_KEY`, `GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD`, and `ALERT_TO` are set. It may incur model charges and sends an email; use a test recipient or SRE test list.
+
+```sh
+export OPENROUTER_EMAIL_E2E=1
+python3 -m unittest -v tests.test_openrouter_e2e
+```
+
+Use a new database because each investigation is cached. `data/knowledge.csv` supplies reason-matched diagnostic checks and hypotheses. The assistant also retrieves up to five earlier open incidents with the same finding from the SQLite history and includes their event IDs and bounded signal details. When OpenRouter is enabled, the current evidence, matched CSV entries, and retrieved episodes are sent to the configured model. Do not enable this for sensitive operational data unless its disclosure to OpenRouter is approved. Responses are limited to 16 KiB, and the selected check and cited event are validated before storage. Provider failures are logged before falling back to rules; model output cannot execute actions.
 
 ## Code map and operations
 
@@ -70,15 +96,16 @@ Use a new database because each investigation is cached. The adapter sends deriv
 | sre/db.py | Schema v1, WAL, foreign keys and immediate transactions |
 | sre/pipeline.py | Batch reconciliation and resumable local stream |
 | sre/monitor.py | Rule engine, timers, incidents and outbox |
-| sre/assistant.py | Scoped memory, reviewed checks and optional local model |
+| sre/email_alert.py | Gmail SMTP delivery for pending alerts |
+| sre/assistant.py | Scoped evidence, reviewed memory and optional OpenRouter model |
 | sre/report.py | Escaped local HTML snapshot |
 | sre/__main__.py | CLI and replay |
-| tests/test_poc.py | Automated regression and failure cases |
+| tests/test_poc.py, tests/test_openrouter.py | Automated regression and OpenRouter connection tests |
 
 Inspect with a SQLite browser or Python's sqlite3. Start with SELECT * FROM history ORDER BY rowid and SELECT * FROM outbox. Back up with SQLite's backup API or stop all writers and close connections before copying. Restore into a different path, check PRAGMA integrity_check and run status. The database and HTML contain local operational information. Restrict access. Data persists until you remove the local demo files.
 
 ## Release boundary
 
-The included specification is the target architecture. This local, single-domain CLI covers a subset. Its tests are implementation tests, not certification of the full requirements matrix. SQLite serializes writers. The CSV reader holds the batch in memory. The local stream rereads the file and emits completion separately from offset commits. A crash after a commit may require manual incident reconciliation. There is one active incident per scope. No retention job or automatic deletion runs. Only supply trusted synthetic inputs. No external notifications or remediation are enabled.
+The included specification is the target architecture. This local, single-domain CLI covers a subset. Its tests are implementation tests, not certification of the full requirements matrix. SQLite serializes writers. The CSV reader holds the batch in memory. The local stream rereads the file and emits completion separately from offset commits. A crash after a commit may require manual incident reconciliation. There is one active incident per scope. No retention job or automatic deletion runs. Only supply trusted synthetic inputs. Optional Gmail email alerts and OpenRouter model calls are supported; no recovery actions are enabled.
 
-Before live use, replace fixture adapters with authenticated sources and validate correlation, calendar and lineage. Add tenant isolation, verified identities, protected audit and retention, durable orchestration, alert delivery and deduplication, source silence detection for streaming, historical anomaly baselines, review expiry and remediation approval controls. Validate load, recovery, provider behavior and operational targets in shadow mode. Keep existing monitoring in place.
+Before live use, replace fixture adapters with authenticated sources and validate correlation, calendar and lineage. Add tenant isolation, verified identities, protected audit and retention, durable orchestration, reliable multi-channel alert delivery and deduplication, source silence detection for streaming, historical anomaly baselines, review expiry and remediation approval controls. Validate load, recovery, provider behavior and operational targets in shadow mode. Keep existing monitoring in place.

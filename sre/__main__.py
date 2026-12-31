@@ -6,8 +6,9 @@ from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 
-from .assistant import investigate, propose, review
+from .assistant import investigate, openrouter_model, propose, review
 from .db import connect
+from .email_alert import send_pending
 from .monitor import record, schedule, tick
 from .pipeline import batch, stream
 from .report import render
@@ -90,9 +91,16 @@ def main():
         description="SQLite ingestion monitor • local shadow mode"
     )
     parser.add_argument("--db", default="monitor.db")
-    parser.add_argument("--model", help="Optional installed local Ollama model")
+    parser.add_argument("--model", help="Optional OpenRouter model ID")
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ["demo", "status", "tick", "investigate", "watch"]:
+    for name in [
+        "demo",
+        "status",
+        "tick",
+        "investigate",
+        "watch",
+        "test-openrouter",
+    ]:
         sub.add_parser(name)
     p = sub.add_parser("batch")
     p.add_argument("run")
@@ -111,6 +119,19 @@ def main():
     p.add_argument("item", type=int)
     p.add_argument("reviewer")
     args = parser.parse_args()
+    model = args.model or os.environ.get("OPENROUTER_MODEL")
+    if model is None and os.environ.get("OPENROUTER_API_KEY"):
+        model = "openai/gpt-5.4-nano"
+    if args.command == "test-openrouter":
+        model = model or "openai/gpt-5.4-nano"
+        response = openrouter_model(
+            {"choices": ["check_export_rate"], "evidence": {"connection-test": {}}},
+            model,
+        )
+        print("OpenRouter API response:")
+        print(json.dumps(response, indent=2, sort_keys=True))
+        print(f"OpenRouter connection successful (model: {model})")
+        return
     with closing(connect(args.db)) as db:
         cmd = args.command
         if cmd == "demo":
@@ -148,11 +169,17 @@ def main():
                 tick(db, int(time.time()))
                 if cmd == "tick":
                     break
-                investigate(db, args.model)
+                investigate(db, model)
+                sent = send_pending(db)
+                if sent:
+                    print("Email alerts sent:", sent)
                 render(db, Path(args.db + ".html"))
                 time.sleep(5)
         if cmd != "status":
-            investigate(db, args.model)
+            investigate(db, model)
+        sent = send_pending(db)
+        if sent:
+            print("Email alerts sent:", sent)
         for row in db.execute("SELECT id,scope,state,severity,reason FROM incidents"):
             print(*row)
         target = Path(args.db + ".html")
