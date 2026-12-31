@@ -1,15 +1,18 @@
 import json
+import os
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from pathlib import Path
+from unittest.mock import patch
 
 from sre.__main__ import DATA, replay
 from sre.assistant import (
     MAX_MODEL_RESPONSE_BYTES,
     _decode_model_response,
     investigate,
+    openrouter_model,
     propose,
     review,
 )
@@ -198,13 +201,103 @@ class POC(unittest.TestCase):
 
     def test_model_response_validation(self):
         self.assertEqual(
-            _decode_model_response(b'{"response":"{\\"step\\":\\"check\\"}"}'),
+            _decode_model_response(
+                b'{"choices":[{"message":{"content":"{\\"step\\":\\"check\\"}"}}]}'
+            ),
             {"step": "check"},
         )
         with self.assertRaises(ValueError):
             _decode_model_response(b"x" * (MAX_MODEL_RESPONSE_BYTES + 1))
         with self.assertRaises(TypeError):
-            _decode_model_response(b'{"response":[]}')
+            _decode_model_response(b'{"choices":[]}')
+
+    def test_openrouter_request(self):
+        class Response:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return None
+
+            def read(self, size):
+                return (
+                    b'{"choices":[{"message":{"content":'
+                    b'"{\\"step\\":\\"check_export_rate\\",\\"evidence\\":\\"evt\\"}"}}]}'
+                )
+
+        class Opener:
+            def open(self, request, timeout):
+                self.request = request
+                self.timeout = timeout
+                return Response()
+
+        opener = Opener()
+        with (
+            patch.dict(os.environ, {"OPENROUTER_API_KEY": "test-key"}),
+            patch("sre.assistant.urllib.request.build_opener", return_value=opener),
+        ):
+            result = openrouter_model(
+                {"choices": ["check_export_rate"], "evidence": {"evt": {}}},
+                "openai/gpt-5.4-nano",
+            )
+        self.assertEqual(result, {"step": "check_export_rate", "evidence": "evt"})
+        self.assertEqual(
+            opener.request.full_url, "https://openrouter.ai/api/v1/chat/completions"
+        )
+        self.assertEqual(opener.request.get_header("Authorization"), "Bearer test-key")
+        self.assertEqual(opener.timeout, 20)
+        request_body = json.loads(opener.request.data)
+        self.assertEqual(request_body["model"], "openai/gpt-5.4-nano")
+        self.assertEqual(request_body["response_format"], {"type": "json_object"})
+
+    def test_model_context_uses_csv_and_earlier_failed_pipeline(self):
+        replay(self.db)
+        first_failure = self.db.execute(
+            "SELECT event,at FROM history WHERE reason='growing_lag' AND state='open'"
+        ).fetchone()
+        for i, lag in enumerate([5101, 5102, 5103, 5104]):
+            at = first_failure["at"] + (i + 1) * 60
+            record(
+                self.db,
+                f"later-{i}",
+                "later-partition",
+                at,
+                "sample",
+                end=10000 + lag,
+                committed=10000,
+                produced=50,
+                consumed=100,
+                watermark=at - 1,
+                epoch=7,
+            )
+
+        contexts = []
+
+        def provider(context, model):
+            contexts.append(context)
+            return {
+                "step": context["choices"][0],
+                "evidence": next(iter(context["evidence"])),
+            }
+
+        investigate(self.db, "openai/gpt-5.4-nano", provider)
+        context = next(
+            context for context in contexts if "later-3" in context["evidence"]
+        )
+        self.assertEqual(
+            context["knowledge"],
+            [
+                {
+                    "step": "compare_partition_rates",
+                    "hypothesis": "partition_imbalance",
+                },
+                {"step": "inspect_sink_commits", "hypothesis": "sink_backpressure"},
+            ],
+        )
+        self.assertIn(
+            first_failure["event"],
+            [episode["event"] for episode in context["episodes"]],
+        )
 
     def test_model_failure(self):
         replay(self.db)
@@ -226,7 +319,7 @@ class POC(unittest.TestCase):
             },
         )
         render(self.db, self.file)
-        self.assertIn("local model", self.file.read_text())
+        self.assertIn("openrouter", self.file.read_text())
         self.assertIn("07:25:00", self.file.read_text())
 
     def test_sor_to_pipeline(self):
